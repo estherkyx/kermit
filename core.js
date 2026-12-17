@@ -76,10 +76,12 @@ var KittyCore = (function () {
     if (mode === 'exact') {
       var a = A.on ? toC(A.x) : 0, b = B.on ? toC(B.x) : 0;
       var rest = totalC - a - b;
+      var unit = (t.currency || BASE) === BASE ? 'S$' : (t.currency + ' ');
+      var fmt = function (v) { return unit + fromC(Math.abs(v)).toFixed(2); };
       if (!tracked && rest !== 0) {
-        return fail('The amounts add up to ' + fromC(a + b).toFixed(2) + ', not ' + fromC(totalC).toFixed(2) + '.');
+        return fail((rest > 0) === (totalC > 0) ? fmt(rest) + ' left to split' : 'Over by ' + fmt(rest));
       }
-      if (tracked && rest !== 0 && (rest < 0) !== (totalC < 0)) return fail('Your shares are more than the total bill.');
+      if (tracked && rest !== 0 && (rest < 0) !== (totalC < 0)) return fail('Your shares are over the total by ' + fmt(rest));
       origC = [a, b, rest];
     } else {
       var w;
