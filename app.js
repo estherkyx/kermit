@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var K = window.KittyCore;
+  var APP_VERSION = '2026-12-26 · 237d713099';
   var BASE = K.BASE;
   var CURRENCIES = ['AUD', 'CAD', 'CHF', 'CNY', 'EUR', 'GBP', 'HKD', 'IDR', 'INR', 'JPY', 'KRW', 'MYR', 'NZD', 'PHP', 'THB', 'TWD', 'USD', 'VND'];
 
@@ -469,6 +470,7 @@
         '<button class="list-btn" data-act="rebuild">Rebuild spreadsheets<span class="small muted">rewrites all tabs</span></button>' +
         '<button class="list-btn" data-act="share-link">Send setup link to ' + esc(pname(other())) + '<span>↗</span></button></div>' +
         '<p class="hint">The setup link contains your access key. Only send it to each other.</p>') +
+      '<p class="hint" style="text-align:center">Kermit version ' + APP_VERSION + '</p>' +
       '<h2 class="sec">Danger zone</h2><div class="group">' +
       '<button class="list-btn" data-act="archive-space">' + (s.archived ? 'Unarchive this chapter' : 'Archive this chapter') + '<span class="small muted">spreadsheets are kept</span></button>' +
       '<button class="list-btn" data-act="disconnect" style="color:var(--neg)">Disconnect this phone</button></div>';

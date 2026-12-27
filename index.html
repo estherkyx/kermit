@@ -13,17 +13,26 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=237d713099">
 </head>
 <body>
   <main id="app" aria-live="polite"></main>
   <div id="sheet-root"></div>
   <div id="toasts" role="status"></div>
-  <script src="core.js"></script>
-  <script src="app.js"></script>
+  <script src="core.js?v=237d713099"></script>
+  <script src="app.js?v=237d713099"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+      var hadController = !!navigator.serviceWorker.controller, reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        // A new version just took over: reload once so it's used straight away.
+        if (hadController && !reloaded && !document.querySelector('.sheet')) { reloaded = true; location.reload(); }
+      });
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+        }).catch(function () {});
+      });
     }
   </script>
 </body>
