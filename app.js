@@ -287,7 +287,8 @@
     app.innerHTML =
       '<div class="top"><h1 data-act="go-spaces" title="Switch chapter" style="cursor:pointer;font-size:24px">' + esc(S.space.name) + ' <span class="muted" style="font-size:15px">▾</span></h1>' +
       statusPill() + '<button class="icon-btn" data-act="go-settings" title="Settings">⚙︎</button></div>' +
-      '<div class="balance ' + bal.cls + '"><div class="grow"><div class="small" style="font-weight:600;opacity:.8">Across all holidays</div><div class="big">' + esc(bal.text) + '</div></div></div>' +
+      '<div class="balance ' + bal.cls + '"><div class="grow"><div class="small" style="font-weight:600;opacity:.8">Across all holidays</div><div class="big">' + esc(bal.text) + '</div></div>' +
+      (bal.cls !== 'zero' ? '<button class="btn sm" data-act="settle-all">Settle up</button>' : '') + '</div>' +
       (standing.length ? '<h2 class="sec">Ongoing</h2>' + standing.map(card).join('') : '') +
       '<h2 class="sec">Holidays</h2>' + (trips.length ? trips.map(card).join('') : '<p class="hint">No holidays yet.</p>') +
       '<button class="btn ghost block" style="margin-top:8px" data-act="new-h">+ New holiday</button>' +
@@ -344,7 +345,7 @@
     if (K.isSettlement(t)) {
       return '<button class="tx settle-row" data-act="edit-settle" data-id="' + esc(t.id) + '"><span class="tx-ico">🤝</span><span class="tx-main"><b>' +
         esc(label(t.payer) + ' paid ' + (t.to === P ? 'you' : pname(t.to))) + (queued ? '<span class="qdot"></span>' : '') + '</b><small>' + esc(timeLabel(t.datetime) + (t.notes ? ' · ' + t.notes : '')) +
-        '</small></span><span class="tx-amt"><b class="num">' + money(t.amount) + '</b><small>settle up</small></span></button>';
+        '</small></span><span class="tx-amt"><b class="num">' + money(t.amount) + '</b><small>' + (t.group ? 'all holidays' : 'settle up') + '</small></span></button>';
     }
     var c = catById(t.categoryId), sub = catById(t.subcategoryId);
     var payer = t.payer === 'A' || t.payer === 'B' ? label(t.payer) : (t.payerName || 'Someone else');
@@ -506,6 +507,10 @@
       '<span class="switch"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span></span></span></label>';
   }
 
+  function dtField(id, value) {
+    return '<div class="dt-row"><input class="input" type="datetime-local" id="' + id + '" value="' + esc(value) + '"><button class="btn ghost sm" data-act="dt-now" data-for="' + id + '">Now</button></div>';
+  }
+
   /* Transaction editor */
   function openTxn(h, existing, dupFrom) {
     var P = me();
@@ -526,7 +531,7 @@
       '<label class="f">What was it?</label><input class="input" id="f-name" list="f-names" placeholder="e.g. Ramen at Kinton" value="' + esc(d.name) + '" autocomplete="off">' +
       '<datalist id="f-names">' + Object.keys(names).slice(-300).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
       '<label class="f">Category</label><div class="chips wrap" id="f-cats"></div><div class="chips wrap" id="f-subs"></div>' +
-      '<label class="f">Date & time</label><input class="input" type="datetime-local" id="f-dt" value="' + esc(d.datetime) + '">' +
+      '<label class="f">Date & time</label>' + dtField('f-dt', d.datetime) +
       (hopts.length > 1 ? '<label class="f">Holiday</label><select class="input" id="f-hol">' + hopts.map(function (x) {
         return '<option value="' + esc(x.id) + '"' + (x.id === d.holidayId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' : '') +
       switchRow('f-tracked', 'Tracked elsewhere (e.g. Tricount)', 'Goes into your spreadsheets, but you won’t owe each other for it here.', d.tracked) +
@@ -679,7 +684,7 @@
     var net = myNet(h.id);
     var d = existing ? clone(existing) : {
       id: K.uid('t_'), type: 'settlement', holidayId: h.id, name: 'Settle up', currency: BASE, datetime: nowLocal(),
-      payer: net < 0 ? P : O, to: net < 0 ? O : P, amount: Math.abs(K.fromC(net)) || '', notes: '', createdBy: P, createdAt: Date.now()
+      payer: net < 0 ? P : O, to: net < 0 ? O : P, amount: net ? (Math.abs(net) / 100).toFixed(2) : '', notes: '', createdBy: P, createdAt: Date.now()
     };
     sheetCtx = { kind: 'settle', d: d, h: h };
     function draw() {
@@ -689,11 +694,62 @@
       '<p class="hint">Record money you sent each other (PayNow, cash, bank transfer). It only changes the balance and is not added to your spreadsheets.</p>' +
       '<div class="card"><div class="row"><div class="grow" id="st-dir" style="font-size:18px"></div><button class="btn ghost sm" data-act="swap-settle">⇄ Swap</button></div>' +
       '<div class="amount-row" style="margin-top:8px"><span style="font:800 34px var(--display)">S$</span><input class="amount-input num" id="st-amt" inputmode="decimal" value="' + esc(d.amount) + '"></div></div>' +
-      '<label class="f">Date</label><input class="input" type="datetime-local" id="st-dt" value="' + esc(d.datetime) + '">' +
+      '<label class="f">Date & time</label>' + dtField('st-dt', d.datetime) +
       '<label class="f">Note (optional)</label><input class="input" id="st-note" value="' + esc(d.notes || '') + '"><div class="err" id="st-err"></div>',
       (existing ? '<button class="btn danger" data-act="del-settle">Delete</button>' : '') + '<button class="btn block" data-act="save-settle">Save</button>');
     sheetCtx.draw = draw;
     draw();
+  }
+
+  /* Settle up across all holidays: saved as one payment per holiday so every holiday's balance stays right. */
+  function netOf(P, hid) { var a = K.netA(S.txns, hid); return P === 'A' ? a : -a; } // + = the other person owes P
+  function planSettleAll(payer, amountC) {
+    var to = other(payer);
+    var hs = S.holidays.slice().sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+    var owe = hs.map(function (h) { return { h: h, c: -netOf(payer, h.id) }; }).filter(function (x) { return x.c !== 0; });
+    var total = owe.reduce(function (s, x) { return s + x.c; }, 0);
+    var plan = [];
+    if (amountC === total) {
+      owe.forEach(function (x) { plan.push({ h: x.h, payer: x.c > 0 ? payer : to, to: x.c > 0 ? to : payer, c: Math.abs(x.c) }); });
+    } else {
+      var left = amountC;
+      owe.filter(function (x) { return x.c > 0; }).forEach(function (x) {
+        if (left <= 0) return;
+        var take = Math.min(left, x.c); plan.push({ h: x.h, payer: payer, to: to, c: take }); left -= take;
+      });
+      if (left > 0 && hs.length) {
+        var last = K.sortHolidays(hs.filter(function (h) { return !h.archived; }))[0] || hs[hs.length - 1];
+        var ex = plan.find(function (x) { return x.h.id === last.id; });
+        if (ex) ex.c += left; else plan.push({ h: last, payer: payer, to: to, c: left });
+      }
+    }
+    return { plan: plan, full: amountC === total };
+  }
+  function openSettleAll() {
+    var P = me(), O = other(), net = myNet(null);
+    var d = { payer: net < 0 ? P : O, amount: (Math.abs(net) / 100).toFixed(2) };
+    sheetCtx = { kind: 'settleAll', d: d };
+    openSheet('Settle up · all holidays',
+      '<p class="hint">Record one payment that settles everything. It’s saved as a payment in each holiday so every holiday’s balance stays right. Payments never go into your spreadsheets.</p>' +
+      '<div class="card"><div class="row"><div class="grow" id="sa-dir" style="font-size:18px"></div><button class="btn ghost sm" data-act="swap-settle-all">⇄ Swap</button></div>' +
+      '<div class="amount-row" style="margin-top:8px"><span style="font:800 34px var(--display)">S$</span><input class="amount-input num" id="sa-amt" inputmode="decimal" value="' + esc(d.amount) + '"></div></div>' +
+      '<label class="f">Date & time</label>' + dtField('sa-dt', nowLocal()) +
+      '<label class="f">Note (optional)</label><input class="input" id="sa-note">' +
+      '<label class="f">How it’s recorded</label><div class="group" id="sa-plan"></div><div class="err" id="sa-err"></div>',
+      '<button class="btn block" data-act="save-settle-all">Save</button>');
+    $('#sa-amt').addEventListener('input', drawSettleAll);
+    drawSettleAll();
+  }
+  function drawSettleAll() {
+    var d = sheetCtx.d, P = me();
+    $('#sa-dir').innerHTML = '<b>' + esc(label(d.payer)) + '</b> paid <b>' + esc(other(d.payer) === P ? 'you' : pname(other(d.payer))) + '</b>';
+    var amt = parseAmount($('#sa-amt').value);
+    var el = $('#sa-plan');
+    if (isNaN(amt) || amt <= 0) { el.innerHTML = '<div class="list-btn muted">Enter an amount</div>'; return; }
+    var r = planSettleAll(d.payer, Math.round(amt * 100));
+    el.innerHTML = r.plan.map(function (x) {
+      return '<div class="list-btn"><span>' + esc(x.h.name) + '<br><span class="small muted">' + esc(label(x.payer) + ' → ' + (x.to === P ? 'you' : pname(x.to))) + '</span></span><b class="num">' + money(K.fromC(x.c)) + '</b></div>';
+    }).join('') + (r.full ? '' : '<div class="list-btn small muted">This isn’t the full balance, so it’s applied to the oldest holidays first.</div>');
   }
 
   /* Holiday editor */
@@ -918,6 +974,11 @@
       d.split.others.n = n; drawTxnDynamic();
     },
     'save-tx': saveTxn,
+    'dt-now': function (el) {
+      var inp = $('#' + el.dataset.for); if (!inp) return;
+      inp.value = nowLocal();
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    },
     'dup-tx': function () {
       var src = clone(readStatic()), h = holiday(src.holidayId);
       closeSheet();
@@ -929,6 +990,21 @@
     },
 
     /* settle sheet */
+    'settle-all': openSettleAll,
+    'swap-settle-all': function () { sheetCtx.d.payer = other(sheetCtx.d.payer); drawSettleAll(); },
+    'save-settle-all': function () {
+      var d = sheetCtx.d, amt = parseAmount($('#sa-amt').value);
+      if (isNaN(amt) || amt <= 0) { $('#sa-err').textContent = 'Enter an amount.'; return; }
+      var dt = $('#sa-dt').value || nowLocal(), note = $('#sa-note').value.trim();
+      var r = planSettleAll(d.payer, Math.round(amt * 100)), gid = K.uid('g_'), P = me();
+      if (!r.plan.length) { $('#sa-err').textContent = 'Nothing to settle.'; return; }
+      closeSheet();
+      r.plan.forEach(function (x) {
+        commit('txn', { id: K.uid('t_'), type: 'settlement', holidayId: x.h.id, name: 'Settle up', currency: BASE, datetime: dt,
+          payer: x.payer, to: x.to, amount: K.fromC(x.c), group: gid, notes: note, createdBy: P, createdAt: Date.now() });
+      });
+      toast('Settled across ' + r.plan.length + ' holiday' + (r.plan.length === 1 ? '' : 's'));
+    },
     'swap-settle': function () { var d = sheetCtx.d; var t = d.payer; d.payer = d.to; d.to = t; sheetCtx.draw(); },
     'save-settle': function () {
       var d = sheetCtx.d, amt = parseAmount($('#st-amt').value);

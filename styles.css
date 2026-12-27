@@ -216,3 +216,7 @@ a { color: var(--accent); }
 .legend-sub { display: flex; gap: 10px; padding: 6px 0; font-size: 14px; border-top: 1px dashed var(--line); }
 .legend-sub:first-child { border-top: 0; }
 .legend-sub .grow { flex: 1; }
+
+.dt-row { display: flex; gap: 8px; align-items: center; }
+.dt-row .input { flex: 1; min-width: 0; }
+.dt-row .btn { flex: none; height: 46px; }
